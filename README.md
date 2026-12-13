@@ -1,6 +1,6 @@
 # WindowSnapshot (`wsnap`)
 
-[![CI](https://github.com/ly2960794590-blip/WindowSnapshot/actions/workflows/ci.yml/badge.svg)](https://github.com/ly2960794590-blip/WindowSnapshot/actions/workflows/ci.yml)
+[![CI](https://github.com/Yangl-dev/WindowSnapshot/actions/workflows/ci.yml/badge.svg)](https://github.com/Yangl-dev/WindowSnapshot/actions/workflows/ci.yml)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -74,7 +74,7 @@ At the end it lists anything it could not do.
 With [Homebrew](https://brew.sh):
 
 ```sh
-brew install ly2960794590-blip/tap/wsnap
+brew install Yangl-dev/tap/wsnap
 ```
 
 Homebrew downloads the source and compiles it on your Mac (about a minute), so there is no
@@ -85,7 +85,7 @@ unsigned binary for macOS to block. It needs macOS 13 or later and the Xcode com
 <summary>Or build it yourself</summary>
 
 ```sh
-git clone https://github.com/ly2960794590-blip/WindowSnapshot.git
+git clone https://github.com/Yangl-dev/WindowSnapshot.git
 cd WindowSnapshot
 swift build -c release
 cp .build/release/wsnap /usr/local/bin/    # or anywhere on your PATH

@@ -22,7 +22,7 @@ macOS 重启后会尝试重新打开窗口，但不一定放回原来的位置�
 用 [Homebrew](https://brew.sh) 安装：
 
 ```sh
-brew install ly2960794590-blip/tap/wsnap
+brew install Yangl-dev/tap/wsnap
 ```
 
 Homebrew 会下载源码并在你的 Mac 上编译（大约一分钟），所以不会被系统当成"来源不明的程序"
@@ -32,7 +32,7 @@ Homebrew 会下载源码并在你的 Mac 上编译（大约一分钟），所以
 <summary>或者自己编译</summary>
 
 ```sh
-git clone https://github.com/ly2960794590-blip/WindowSnapshot.git
+git clone https://github.com/Yangl-dev/WindowSnapshot.git
 cd WindowSnapshot
 swift build -c release
 cp .build/release/wsnap /usr/local/bin/    # 或 PATH 里的任意位置
