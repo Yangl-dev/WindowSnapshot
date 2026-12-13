@@ -1,7 +1,7 @@
 import AppKit
 import WSnapCore
 
-let wsnapVersion = "0.2.0"
+let wsnapVersion = "0.2.1"
 
 func usage() {
     say(tr("""

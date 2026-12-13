@@ -8,6 +8,9 @@ final class Restorer {
     private var notes: [String] = []
     private var displayUUID = ""
     private var displayName = ""
+    /// Window-server ids of windows already put in place, so that the second window of an app
+    /// is not mistaken for the first one.
+    private var placed = Set<Int>()
 
     init(dryRun: Bool, assumeYes: Bool) {
         self.dryRun = dryRun
@@ -160,7 +163,11 @@ final class Restorer {
                     "\(e.app) 打开了但没有窗口（可能停在登录页），请手动调整。"))
             return nil
         }
-        if !e.bounds.isThumbnail { AX.setFrame(el, e.bounds) }
+        if !e.bounds.isThumbnail && !AX.setFrameAndVerify(el, e.bounds) {
+            let now = AX.frame(el)
+            note(tr("\(e.app) did not keep its saved size \(e.bounds.w)×\(e.bounds.h)\(now.map { " (it is \($0.w)×\($0.h) now)" } ?? ""); resize it by hand.",
+                    "\(e.app) 没能回到备份时的大小 \(e.bounds.w)×\(e.bounds.h)\(now.map { "（现在是 \($0.w)×\($0.h)）" } ?? "")，请手动调整。"))
+        }
         return Opened(element: el, pid: pid, scriptedID: nil)
     }
 
@@ -296,11 +303,26 @@ final class Restorer {
 
     private func findWindow(_ e: WindowEntry, pid: pid_t) -> AXUIElement? {
         for _ in 0..<24 {
-            let wins = AX.windows(pid: pid)
+            // Windows already placed for an earlier entry of the same app are not candidates,
+            // unless nothing else is left: a snapshot can hold an entry for a window that is not
+            // reachable (apps keep hidden windows), and then the later entry wins, as it is
+            // usually the one with the real title.
+            let all = AX.windows(pid: pid)
+            let free = all.filter { w in w.wid.map { !placed.contains($0) } ?? true }
+            let wins = free.isEmpty ? all : free
             if !wins.isEmpty {
                 Thread.sleep(forTimeInterval: 0.6)
-                if !e.title.isEmpty, let byTitle = wins.first(where: { $0.title == e.title }) { return byTitle.element }
-                return focusedWindow(bundle: e.bundle) ?? wins[0].element
+                let pick: AXWindow
+                if !e.title.isEmpty, let byTitle = wins.first(where: { $0.title == e.title }) {
+                    pick = byTitle
+                } else if let f = focusedWindow(bundle: e.bundle), let fw = PrivateAPI.windowID(of: f).map(Int.init),
+                          let focused = wins.first(where: { $0.wid == fw }) {
+                    pick = focused
+                } else {
+                    pick = wins[0]
+                }
+                if let wid = pick.wid { placed.insert(wid) }
+                return pick.element
             }
             Thread.sleep(forTimeInterval: 0.5)
         }

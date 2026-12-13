@@ -35,6 +35,10 @@ person would:
 - **Chrome profiles**: Chrome can only be asked for a profile by its folder name, which other
   apps may no longer read from disk. The tool opens `chrome://version` in a tab of that window
   for a moment and reads the profile path from it. Once per profile, then cached.
+- **Chrome's profile picker**: Chrome is started with the profile named on its command line and
+  `--no-startup-window`, so it does not stop at "Who's using Chrome?". If Chrome is already
+  sitting at the picker with no browser window, it is quit and started again that way, because in
+  that state it ignores requests to open some profiles.
 - **Safari profiles**: opened through *File → New Window → New ‹Profile› Window*, addressed by
   menu position.
 
@@ -49,7 +53,9 @@ Do not use the mouse or keyboard while a restore is running.
   the spaces in a different order than the snapshot, restore says so.
 - Per-window state of apps other than Chrome and Safari: the app is opened and its window is
   moved and resized, but which document it shows is up to the app.
-- Chrome tab groups and pinned tabs come back as ordinary tabs.
+- Chrome tab groups come back as ordinary tabs. Pinned tabs stay pinned only when Chrome brings
+  them back itself (first window of a profile after Chrome starts); otherwise they are ordinary tabs.
+- Page zoom set by pinching, which Chrome itself does not remember.
 
 ## Requirements
 

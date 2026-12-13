@@ -143,25 +143,103 @@ enum Chrome {
 
     static func open(_ entry: WindowEntry) -> OpenedWindow? {
         guard let b = entry.browser else { return nil }
+        let dir = b.profileDir ?? b.profileLabel.flatMap({ loadCache()[$0] })
+        if isRunning, dir != nil, hasProfilePicker(), scriptedIDs(app: appName).isEmpty {
+            // Chrome is sitting at its picker with no browser window (typical after a restart).
+            // In that state it ignores requests to open some profiles, so start it over cleanly.
+            _ = Script.run("tell application \"\(appName)\" to quit")
+            for _ in 0..<40 where isRunning { Thread.sleep(forTimeInterval: 0.25) }
+            Thread.sleep(forTimeInterval: 1)
+        }
         if !isRunning {
-            Apps.launch(bundle: bundle)
+            // Started without a profile, Chrome stops at its "Who's using Chrome?" picker when
+            // that is turned on. Naming the profile on the command line skips the picker, and
+            // --no-startup-window keeps Chrome from adding a window of its own.
+            if let dir {
+                run("/usr/bin/open", ["-b", bundle, "--args", "--profile-directory=\(dir)", "--no-startup-window"])
+            } else {
+                Apps.launch(bundle: bundle)
+            }
+            for _ in 0..<40 where !isRunning { Thread.sleep(forTimeInterval: 0.25) }
             Thread.sleep(forTimeInterval: 4)
         }
+        let pickerClosed = closeProfilePicker()
         let before = Set(scriptedIDs(app: appName))
         let axBefore = axWindowIDs(bundle: bundle)
         var args = ["-n", "-b", bundle, "--args", "--new-window"]
-        if let dir = b.profileDir ?? b.profileLabel.flatMap({ loadCache()[$0] }) {
+        if let dir {
             args.append("--profile-directory=\(dir)")
         }
         if b.incognito { args.append("--incognito") }
         let urls = b.tabs.map(\.url).filter { !$0.isEmpty }
-        run("/usr/bin/open", args + (urls.isEmpty ? ["chrome://newtab/"] : urls))
-        guard let id = waitForNewWindow(app: appName, before: before) else { return nil }
+        let openArgs = args + (urls.isEmpty ? ["chrome://newtab/"] : urls)
+        run("/usr/bin/open", openArgs)
+        var opened = waitForNewWindow(app: appName, before: before)
+        if opened == nil && pickerClosed {
+            // Chrome drops a request that arrives while the picker is still going away.
+            run("/usr/bin/open", openArgs)
+            opened = waitForNewWindow(app: appName, before: before)
+        }
+        guard let id = opened else { return nil }
+        closeTabsDuplicatingPinned(windowID: id, urls: urls)
         _ = Script.run("tell application \"\(appName)\" to set bounds of window id \(id) to \(asBounds(entry.bounds))")
         if b.activeTab >= 1 && b.activeTab <= max(urls.count, 1) {
             _ = Script.run("tell application \"\(appName)\" to set active tab index of window id \(id) to \(b.activeTab)")
         }
         return OpenedWindow(scriptedID: id, element: newAXWindow(bundle: bundle, before: axBefore))
+    }
+
+    /// Closes Chrome's "Who's using Chrome?" window if it is open (Chrome shows it at startup,
+    /// for example when macOS relaunches Chrome after a restart). Its title is translated
+    /// ("Who's using Chrome?", "谁在使用 Chrome？"), so it is recognised by what it is not: every
+    /// browser window is titled "page - Google Chrome - profile", while the picker is a standard
+    /// window that names Chrome without the full app name and is unknown to Chrome's scripting.
+    /// The first window of a profile after Chrome starts gets that profile's pinned tabs back
+    /// from Chrome itself, in front of the tabs we asked for. The snapshot lists those same
+    /// pages as its first tabs, so they would be there twice. Our copies are closed and Chrome's
+    /// (still pinned) are kept. Only done when the extra tabs line up exactly with the snapshot.
+    private static func closeTabsDuplicatingPinned(windowID id: Int, urls: [String]) {
+        let r = Script.run("""
+        tell application "\(appName)"
+          set out to ""
+          repeat with t in tabs of window id \(id)
+            set out to out & (URL of t) & linefeed
+          end repeat
+          return out
+        end tell
+        """)
+        guard r.ok else { return }
+        let now = r.out.split(separator: "\n").map(String.init)
+        let k = now.count - urls.count
+        guard k > 0, k <= urls.count else { return }
+        func host(_ s: String) -> String? { URL(string: s)?.host }
+        for i in 0..<k {
+            guard let h = host(urls[i]), host(now[i]) == h, host(now[k + i]) == h else { return }
+        }
+        for index in stride(from: 2 * k, to: k, by: -1) {
+            _ = Script.run("tell application \"\(appName)\" to close tab \(index) of window id \(id)")
+        }
+    }
+
+    private static func profilePickers() -> [AXUIElement] {
+        guard AX.trusted, let pid = Apps.pid(bundle) else { return [] }
+        return AX.windows(pid: pid).filter { w in
+            let title = w.title
+            return title.contains("Chrome") && !title.contains(appName)
+                && AX.string(w.element, kAXSubroleAttribute) == (kAXStandardWindowSubrole as String)
+        }.map(\.element)
+    }
+
+    static func hasProfilePicker() -> Bool { !profilePickers().isEmpty }
+
+    @discardableResult
+    static func closeProfilePicker() -> Bool {
+        var closed = false
+        for el in profilePickers() {
+            if let button = AX.closeButton(el), AX.press(button) { closed = true }
+        }
+        if closed { Thread.sleep(forTimeInterval: 2) }
+        return closed
     }
 
     static func setMinimized(_ id: Int) {

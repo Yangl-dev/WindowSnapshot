@@ -70,6 +70,41 @@ enum AX {
         if let pv = AXValueCreate(.cgPoint, &p) { set(el, kAXPositionAttribute, pv) }
     }
 
+    static func frame(_ el: AXUIElement) -> Rect? {
+        guard let pv = value(el, kAXPositionAttribute), let sv = value(el, kAXSizeAttribute),
+              CFGetTypeID(pv) == AXValueGetTypeID(), CFGetTypeID(sv) == AXValueGetTypeID() else { return nil }
+        var p = CGPoint.zero
+        var s = CGSize.zero
+        guard AXValueGetValue(pv as! AXValue, .cgPoint, &p), AXValueGetValue(sv as! AXValue, .cgSize, &s) else { return nil }
+        return Rect(x: Int(p.x.rounded()), y: Int(p.y.rounded()), w: Int(s.width.rounded()), h: Int(s.height.rounded()))
+    }
+
+    /// Sets the frame and checks that it stayed. Many apps, and Stage Manager, move or resize a
+    /// window again shortly after it appears, so one early `setFrame` is often undone.
+    /// Returns false when the window still has another frame after several tries (for example
+    /// because the app enforces a minimum size).
+    @discardableResult
+    static func setFrameAndVerify(_ el: AXUIElement, _ r: Rect, tries: Int = 5) -> Bool {
+        var stable = 0
+        for _ in 0..<tries {
+            setFrame(el, r)
+            Thread.sleep(forTimeInterval: 0.5)
+            guard let now = frame(el) else { return false }
+            if now.approxEquals(r, tolerance: 4) {
+                stable += 1
+                if stable == 2 { return true }
+            } else {
+                stable = 0
+            }
+        }
+        return stable > 0
+    }
+
+    static func closeButton(_ el: AXUIElement) -> AXUIElement? {
+        guard let v = value(el, kAXCloseButtonAttribute), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
+        return (v as! AXUIElement)
+    }
+
     static func isFullscreen(_ el: AXUIElement) -> Bool {
         (value(el, "AXFullScreen") as? NSNumber)?.boolValue ?? false
     }
